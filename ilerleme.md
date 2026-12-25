@@ -98,3 +98,92 @@ M3 checkpoint testi, sonra Modül 4 (integral).
       4.4 Yamuk kuralı, hata ~ h^2, çöküş YOK (toplama vs çıkarma)
       İlk ODE çözümü: (1/rho)(drho/dr) = -2/r  ->  rho = A/r^2
       Parker'ın kapalı çözümü integralle çıkarıldı (boyutsuz hâlde)
+
+## Modül 6 — Sinir Ağlarının Temeli (tamamlandı, 25 Aralık 2026)
+
+### İşlenen dersler
+- 6.1 MSE — hatayı tek sayıya indirmek
+- 6.2 Gradyan inişi — eğime bakıp yokuş aşağı adım atmak
+- 6.3 Nöron — doğruyu tanh ile bükmek
+- 6.4 Katman — bükülmeleri toplayıp istenen şekli çıkarmak
+- 6.5 Geri yayılım — elle, kağıt üstünde
+- 6.6 PyTorch autograd — aynı işi backward() ile
+
+### Ezberlenecek formüller
+- Tek nöronlu ağ:  y = v · tanh(w·x + b) + c
+- Kayıp:           L = (y − hedef)²
+- Geri geçiş:      δ_y = 2(y − hedef)
+                   δ_h = δ_y · v
+                   δ_z = δ_h · (1 − h²)
+- Gradyanlar:      dL/dc = δ_y
+                   dL/dv = δ_y · h
+                   dL/db = δ_z
+                   dL/dw = δ_z · x
+- Güncelleme:      p ← p − lr · dL/dp
+- Kıvrımın yeri:   x = −b / w
+- Tavan ve taban:  c + |v|  ve  c − |v|
+- Düğme sayısı:    n nöronlu tek katman → 3n + 1
+
+### Düğmelerin anlamı
+w ve b kıvrıma girmeden önce iş yapar (kıvrımın sertliği ve yeri).
+v ve c kıvrımdan çıktıktan sonra iş yapar (boyu ve yüksekliği).
+tanh sabit bir şekildir, ayarı yoktur; dört düğme onu taşıyıp esnetir.
+Ağın "öğrendiği şey" ve diske kaydedilen tek şey bu dört sayıdır.
+z, h, y, L ara hesaplardır, her soruda yeniden üretilir.
+
+### Zincir kuralının açılımı
+w ve b zincire z'de biner, v ve c doğrudan y'de biner.
+Aynı yoldan gidenlerin son çarpan hariç her şeyi aynıdır:
+  dL/dw ÷ dL/db = x        dL/dv ÷ dL/dc = h
+Ortak kısma δ adını veriyoruz. Geri yayılımın tasarrufu buradan gelir.
+
+### Doğrulanmış referans örnek
+x = 2, hedef = 0, lr = 0.1
+Başlangıç: w = 0.3, b = 0.4, v = 2.0, c = -0.5
+
+Tur 1: z=1.000000  h=0.761594  y=1.023188  L=1.046914
+       dL/dw=3.437703  dL/db=1.718851  dL/dv=1.558508  dL/dc=2.046377
+       yeni: w=-0.043770 b=0.228115 v=1.844149 c=-0.704638
+Tur 2: L=0.199891  (bütün gradyanlar eksi, yön tersine döndü)
+       yeni: w=0.279599 b=0.389800 v=1.856637 c=-0.615219
+Tur 3: L=0.573724  (kayıp yükseldi — lr=0.1 bu problem için büyük, salınıyor)
+       yeni: w=0.024556 b=0.262278 v=1.744637 c=-0.766708
+60 tur sonunda: L≈0, w=0.112112, gradyan -0.000571
+
+Not: PyTorch float32 kullandığı için son hanede 1 fark olur (3.437702).
+
+### PyTorch'ta dikkat edilecekler
+- requires_grad=True sadece ondalıklı sayıda çalışır (2.0, 2 değil)
+- backward() hiçbir şey döndürmez; sonucu düğmelerin .grad cebine yazar
+- backward() yalnızca tek sayıya (kayba) çağrılabilir
+- Düğmeler döngünün DIŞINDA yaratılır; içeride yaratılırsa her tur sıfırlanır
+- Güncelleme torch.no_grad() bloğunda yapılır
+- Blok içinde de "w = w - ..." değil "w -= ..." kullanılır
+  (yeniden atama requires_grad'ı sessizce False yapar)
+- Her turdan sonra .grad = None; yoksa gradyanlar birikir
+
+### Eğitim döngüsünün şekli
+1. İleri geçiş (döngü içinde, her tur yeniden)
+2. Loss.backward()
+3. no_grad içinde düğmeleri -= ile çevir
+4. .grad'ları temizle
+
+### Dosyalar
+- module_06/m6_backprop.py — PyTorch autograd, 3 turluk eğitim döngüsü
+- İnteraktif ders sayfası (12 sahne):
+  https://claude.ai/artifact/KNpgSeM7ydZ7QLfWjFvpKY
+
+### Açık kalanlar
+- Checkpoint testinin B bölümü çözülmedi
+  (x=3, hedef=2, w=2, b=-6, v=10, c=5 — tanh(0)=0 ile kafadan yapılır)
+- Tekrar sorulacak: ağ diske kaydedilirken hangi sayılar yazılır,
+  n nöronlu katmanda kaç düğme vardır
+- tanh türevinin (1 - tanh²) bölüm kuralıyla türetilmesi
+
+### Modül 6'nın kapanış dersi
+Dört düğme, tek veri noktası → kayıp sıfıra iner ama ağ hiçbir şey
+öğrenmez, tek soruyu ezberler. Düğmeleri gerçekten bağlayan şey ya
+çok sayıda ölçüm ya da bir fizik denklemidir. İkincisi PINN'dir.
+
+### Sıradaki
+Modül 7 — ilk PINN
